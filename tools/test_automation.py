@@ -1,0 +1,209 @@
+"""Offline integration test. No account, real game, or external Git remote."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+(ROOT / "build").mkdir(exist_ok=True)
+
+
+def program(path, body):
+    path.write_text("#!/usr/bin/env bash\nset -eu\n" + body)
+    path.chmod(0o755)
+
+
+with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
+    test = Path(tmp)
+    dest = test / "kit"
+    dest.mkdir()
+    for name in ("AGENTS.md", "pc88vaport.sh", "tools/port.py", "tools/automate.py", "tools/port-task.md"):
+        (dest / name).parent.mkdir(exist_ok=True)
+        shutil.copy(ROOT / name, dest / name)
+    with zipfile.ZipFile(test / "example.zip", "w") as z:
+        z.writestr("sample.txt", "synthetic input")
+    env = dict(os.environ, PATH=f"{test}:/usr/bin:/bin", TEST=str(test),
+               GIT_CONFIG_GLOBAL=str(test / "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+               GIT_ALLOW_PROTOCOL="file", MAME=str(test / "mame"))
+    for key in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(key, None)
+    def git(*args):
+        return subprocess.check_output(["/usr/bin/git", *args], cwd=test, env=env, text=True).strip()
+    git("init", "-q", "--bare", "-b", "main", "origin.git")
+    git("config", "--global", "user.name", "Test")
+    git("config", "--global", "user.email", "test@example.invalid")
+    git("config", "--global", f"url.{test}/origin.git.insteadOf", "https://github.com/test/pc88va-example.git")
+    program(test / "git", r'''
+if [[ "$1" == remote && "${2:-}" == get-url ]]; then
+    echo https://github.com/test/pc88va-example.git
+else
+    exec /usr/bin/git "$@"
+fi
+''')
+    program(test / "gh", r'''
+echo "$*" >> "$TEST/gh.log"
+case "$1 $2" in
+  'api user') echo test ;;
+  'api repos/test/pc88va-example')
+    if [[ ! -f "$TEST/private" ]]; then echo 'HTTP 404' >&2; exit 1; fi
+    echo "test/pc88va-example ${VISIBILITY:-private}" ;;
+  'repo create') test "$3" = test/pc88va-example && test "$4" = --private && touch "$TEST/private" ;;
+  *) exit 7 ;;
+esac
+''')
+    program(test / "mame", r'''
+if [[ $1 == -listxml && $2 == nes ]]; then
+    echo '<mame build="test"><machine name="nes"><description>Fixture NES</description><device type="cartridge"><instance briefname="cart"/><extension name="nes"/></device></machine></mame>'
+elif [[ $1 == nes ]]; then
+    test "$4" = -cart
+    test -f "$5"
+    test "$5" != "$TEST/sample.nes"
+elif [[ $1 == -listxml ]]; then
+    echo '<mame build="test"><machine name="example" cloneof="base"><description>Fixture</description><display rotate="90"/></machine></mame>'
+else
+    test "$3" = -verifyroms
+    test -f "${2%%;*}/example.zip"
+fi
+''')
+    program(test / "codex", r'''
+test "$1" = exec
+prompt=$(cat)
+grep -F "公用語は日本語" <<<"$prompt" >/dev/null
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --model) model=$2; shift ;;
+        --effort) effort=$2; shift ;;
+        --ephemeral) ephemeral=yes ;;
+        --json) json=yes ;;
+        resume) session=$2; shift ;;
+        --sandbox) mode=$2; shift ;;
+        --output-last-message) report=$2; shift ;;
+    esac
+    shift
+done
+test "$model/$effort" = gpt-6.3-astra/medium
+if [[ $mode == read-only ]]; then
+    test "$ephemeral" = yes
+    test -z "${session:-}"
+    if [[ $report == */decision.md ]]; then
+        test -s review.md
+        grep -F "最終判断を独立" <<<"$prompt" >/dev/null
+        echo "${DECISION:-ACCEPT}" > "$report"
+        exit
+    fi
+    test "$report" = "$PWD/review.md"
+    grep -F "割り込みと共有メモリの平滑化を監査" <<<"$prompt" >/dev/null
+    echo "${REVIEW:-APPROVED}" > "$report"
+    exit
+fi
+test "$mode" = workspace-write
+test "$json" = yes
+test -z "${ephemeral:-}"
+id=12345678-1234-4321-8123-123456789012
+if [[ -f attempt ]]; then test "$session" = "$id"; else test -z "${session:-}"; fi
+echo '{"type":"thread.started","thread_id":"12345678-1234-4321-8123-123456789012"}'
+echo fixture > "$report"
+if [[ ! -f attempt ]]; then touch attempt; exit; fi
+mkdir -p src docs tools
+echo 'int main(void){return 0;}' > src/main.c
+echo fixture > README.md
+echo test > docs/port.md
+echo '# synthetic disk writer' > tools/disk.py
+cat >>tools/disk.py <<'END'
+from pathlib import Path
+import sys, struct
+data = (b"IPL"+Path(sys.argv[1]).read_bytes()).ljust(154*8192, b"\0")
+d = bytearray(688)
+d[27] = 32
+for t in range(154):
+    struct.pack_into("<I",d,32+4*t,len(d))
+    for r in range(8):
+        start = (t*8+r)*1024
+        d.extend(struct.pack("<4BH8xH",t//2,t%2,r+1,3,8,1024))
+        d.extend(data[start:start+1024])
+struct.pack_into("<I",d,28,len(d))
+Path("disks").mkdir()
+Path("disks/boot.d88").write_bytes(d)
+END
+cat > CMakeLists.txt <<'END'
+cmake_minimum_required(VERSION 3.21)
+project(test C)
+add_executable(game src/main.c)
+enable_testing()
+foreach(t gameplay sdl comparison boot_va boot_va2)
+    add_test(NAME ${t} COMMAND game)
+endforeach()
+add_custom_target(disk COMMAND python3 -I "${CMAKE_SOURCE_DIR}/tools/disk.py" "${ROM}")
+END
+printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/disk.py >sources.txt
+''')
+    def launch(*args, fail=None, image="example.zip", **extra):
+        result = subprocess.run(["bash", dest / "pc88vaport.sh", image, *args],
+                                cwd=test, env=dict(env, **extra), text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if (fail is None and result.returncode) or (fail and (not result.returncode or fail not in result.stdout)):
+            raise RuntimeError(result.stdout)
+    sample = test / "sample.nes"
+    sample.write_bytes(bytes(16))
+    launch("--inspect", image=sample, fail="ヘッダー")
+    header = b"NES\x1a" + bytes([1, 1]) + bytes(10)
+    sample.write_bytes(header)
+    launch("--inspect", image=sample, fail="容量")
+    sample.write_bytes(header + bytes(16384 + 8192))
+    launch("--inspect", "--slot", "flop1", image=sample, fail="対応していません")
+    launch("--no-push", "--passes", "1", image=sample, fail="sources.txt")
+    launch("--no-push", "--persistent", "--passes", "2", image=sample)
+    nes = dest / "build/ports/nes-sample/project"
+    config = json.loads((nes / "build/input.json").read_text())
+    assert config["MAME_SYSTEM"] == "nes" and config["media"][0]["slot"] == "cart"
+    assert "mapper 0" in (nes / "AGENTS.md").read_text()
+    assert Path(config["ROM"]).read_bytes() == sample.read_bytes()
+    sample.write_bytes(header + bytes(16384 + 8192) + b"x")
+    launch("--prepare", image=sample, fail="異なる媒体")
+    launch("--prepare")
+    base = dest / "build/ports/example"
+    project = base / "project"
+    assert "公用語は日本語" in (project / "AGENTS.md").read_text()
+    assert "面選択・無敵モードとスクリーンバジェット" in (project / "AGENTS.md").read_text()
+    guide = (project / "AGENTS.md").read_text()
+    assert "最重要リファレンス" in guide
+    assert "Linux・MinGW 共通の SDL3/C 版の可読性" in guide
+    assert "各条件の先頭から 10,000 フレーム" in guide and "音声 PCM" in guide
+    assert "複数 CPU の割り込みと共有メモリの平滑化" in guide
+    assert "共有値の可視時刻を境界の前後で試験" in guide
+    assert "rotate=90" in (project / "AGENTS.md").read_text()
+    launch("--no-push", "--passes", "2")
+    assert not (test / "gh.log").exists()
+    cmake = project / "CMakeLists.txt"
+    original = cmake.read_text()
+    cmake.write_text(original.replace(" boot_va2)", ")"))
+    launch("--verify-only", "--no-push", fail="必須試験が未合格")
+    cmake.write_text(original)
+    writer = project / "tools/disk.py"
+    program_text = writer.read_text()
+    writer.write_text(program_text.replace("Path(sys.argv[1]).read_bytes()", "b'wrong'"))
+    launch("--verify-only", "--no-push", fail="元 ZIP の照合に失敗")
+    writer.write_text(program_text)
+    launch("--verify-only", REVIEW="REJECT", fail="レビュー未承認")
+    launch("--verify-only", DECISION="REJECT", fail="最終判断未承認")
+    assert not (test / "private").exists()
+    manifest = project / "sources.txt"
+    files = manifest.read_text()
+    manifest.write_text(files + "rom.zip\n")
+    launch("--verify-only", fail="送信対象外")
+    manifest.write_text(files)
+    launch("--verify-only", VISIBILITY="public", fail="非公開設定")
+    launch("--verify-only")
+    head = git("--git-dir=origin.git", "rev-parse", "main")
+    assert "単一 CPU 向け" in git("--git-dir=origin.git", "log", "-1", "--format=%s")
+    assert head in (base / "published.txt").read_text()
+    assert set(git("--git-dir=origin.git", "ls-tree", "-r", "--name-only", "main").splitlines()) == set(files.splitlines()) | {"sources.txt"}
+    (project / "README.md").write_text("changed\n")
+    launch("--verify-only")
+    assert git("--git-dir=origin.git", "rev-list", "--count", "main") == "2"
+    (base / "published.txt").write_text("other repository")
+    launch("--verify-only", fail="前回の送信記録")
+    print("合格　日本語設定、準備、セッション再開、再試行、送信抑止、試験不足、ディスク異常、査読、最終判断、除外、非公開設定、初回送信、更新、履歴不一致")
