@@ -24,12 +24,12 @@
 /goal AGENTS.md に従って bash pc88vaport.sh "romset.zip" --no-push を実行してください。可読性の高い単一 CPU 向け C と Linux・MinGW 共通の SDL3 基準版を最優先にし、MAME との各条件 10,000 フレームの照合、VA・VA2 の 256 色二面表示、起動 D88 の検証まで進めてください。未完の場合は最初の未解決点と再開方法を、完了時は成果物のパスと検証根拠を日本語で報告してください。
 ```
 
-### 一括で移植し、検証合格後に private リポジトリへ送信する
+### 一括で移植し、途中経過も private リポジトリに保存する
 
 この例は GitHub への送信を許可する。実行前に `gh api user --jq .login` で所有者を確認する。
 
 ```text
-/goal AGENTS.md と docs/automation.md を読み、bash pc88vaport.sh "romset.zip" を実行してください。Linux・MinGW の SDL3/C 基準版、MAME 照合、VA・VA2 の起動と操作、D88 読み戻し、独立査読と最終判断の合格後に限り、ランチャーを通じて認証中の個人アカウントの pc88va-<確認済みセット名> に private で push してください。ROM・生成物は送らず、送信先と main のコミット ID を照合して日本語で報告してください。失敗時は検査を省略せず作業を残してください。
+/goal AGENTS.md と docs/automation.md を読み、bash pc88vaport.sh "romset.zip" を実行してください。ランチャーで実装前に認証中の個人アカウントの pc88va-<確認済みセット名> を private で用意し、再開時の既存ソース、各試行の実装と試験報告を未完成でも commit・push してください。Linux・MinGW の SDL3/C 基準版、MAME 照合、VA・VA2 の起動と操作、D88 読み戻しの全試験と独立査読・最終判断に合格した場合だけ完成としてください。ROM・生成物は送らず、送信先と main のコミット ID を照合して日本語で報告してください。失敗時は検査を省略せず作業を残してください。
 ```
 
 ### 前回の失敗から再開する

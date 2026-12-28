@@ -3,7 +3,13 @@
 このプロジェクトの公用語は日本語です。[Codex に貼り付ける /goal の例](../PROMPTS.md) を用意しています。
 
 Linux / WSL の Bash で、手元の MAME セット ZIP または MAME 対応の媒体を指定する。
-**既定では Codex を複数回呼び出し、合格したソースを GitHub に送信する。**
+**既定では実装前に GitHub の private リポジトリを用意し、未完成のソースと試験報告も保存する。**
+
+初回は作業開始を、再開時は既存の実装と前回の試験記録を Codex の実行前に main に保存する。
+各試行で実装後、試験後、査読・最終判断後に変更を commit・push する。不合格でも保存してから再試行する。
+`PROGRESS.md` に完成状態、工程、主要試験の合否を記す。以前の記録は Git 履歴で確認できる。
+送信候補の検査に失敗した場合は前回のソースを残し、進捗だけを更新する。
+生ログ、ROM、生成物は送信しない。送信を避ける場合は最初から `--no-push` を付ける。
 Codex の利用枠を消費する。ゲームの規模や解析状況によっては複数回の作業や人手での修正が必要になる。
 
 ## Codex CLI の 3 つの役割
@@ -30,7 +36,7 @@ Codex の利用枠を消費する。ゲームの規模や解析状況によっ�
 ```bash
 # まずは送信せず、最大 10 回まで試す
 bash pc88vaport.sh romset.zip --persistent --passes 10 --no-push
-# 上限なしで実装を続け、合格時に作品の private リポジトリへ送信する
+# 上限なしで実装を続け、途中経過も作品の private リポジトリへ送信する
 bash pc88vaport.sh romset.zip --persistent
 # 保存した会話が利用できない場合は作業ファイルを残して会話を作り直す
 bash pc88vaport.sh romset.zip --new-session --no-push
@@ -72,6 +78,12 @@ export BIOS=/path/to/local-bios
 export MAME_SRC=/path/to/mame
 ```
 
+VA 起動試験の `VAEG` は実行ファイル、`BIOS` は ROM ディレクトリを指定する。
+環境変数が未指定の場合は、作品別の `project/build/linux/CMakeCache.txt`、
+キットの `build/linux/CMakeCache.txt` の順に有効な設定を探す。
+`VAEG` は続いて PATH 上の `vaeg` も探す。起動試験の引数に `VAEG-NOTFOUND` や
+空の `--bios` が残っている場合は、長時間の比較を始める前に設定不足を報告する。
+
 ## 実行
 
 ```bash
@@ -88,7 +100,7 @@ ZIP の中身を実行コマンドとして扱わない。
 | `--prepare` | 検査と作品別の作業先の準備。Codex・GitHub は使わない |
 | `--no-push` | 実装、ビルド、試験、査読・最終判断まで。ランチャーの GitHub 処理を省く |
 | `--passes 5` | 実装と修正の試行上限を 5 にする。既定は 3。各試行に実装・査読・最終判断で最大 3 回の Codex 呼び出しがある |
-| `--verify-only` | 既存のコードを再ビルド・試験し、査読・最終判断を経て合格時に push。`--no-push` と併用可 |
+| `--verify-only` | 既存のコードを保存して再ビルド・試験し、査読・最終判断を行う。未完成でも push。`--no-push` と併用可 |
 
 ```bash
 bash pc88vaport.sh romset.zip --prepare
@@ -104,7 +116,7 @@ bash pc88vaport.sh romset.zip --verify-only
 bash pc88vaport.sh game.nes --inspect
 bash pc88vaport.sh game.nes --id demo --prepare
 bash pc88vaport.sh game.nes --id demo --no-push
-# 検証後に private push まで行う場合
+# 途中から private に保存する場合
 bash pc88vaport.sh game.nes --id demo
 ```
 
@@ -156,7 +168,7 @@ bash pc88vaport.sh disk1.d88 --machine pc88va --slot flop1 --media disk2.d88 --s
    gameplay の境界試験、MAME と受信値や受付時刻を照合した記録もレビューする。
    未登録やスキップは合格にならない。別の読み取り専用 Codex が共通 C 実装の可読性、比較記録、動作試験、
    送信内容を点検する。人間の評価や実機試験を代替する保証はない。
-5. 査読が APPROVED、最終判断が ACCEPT で、ソースが検査中に変わっていない場合に限り送信する。
+5. 全試験に合格し、査読が APPROVED、最終判断が ACCEPT で、ソースが検査中に変わっていない場合に限り完成とする。
    宛先は github.com で認証中の個人アカウントの `pc88va-<セット名または作品 ID>`。API の 404 だけを新規作成の候補とし、
    private を確認する。既存 main は前回照合した ID と同じ場合だけ更新する。
    違う履歴、公開リポジトリ、認証失敗では強制送信しない。送信後に main の ID を再照合する。

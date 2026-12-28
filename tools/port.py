@@ -17,20 +17,38 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def setting(name):
-    """Prefer explicit SDK settings, then reuse a previous local configuration."""
+def setting(name, out=None):
+    """明示指定を優先し、VA 起動試験には対象作品の設定も利用する。"""
+    def valid(path):
+        if name == "VAEG":
+            return path.is_file() and os.access(path, os.X_OK)
+        return path.is_dir()
+
     if os.environ.get(name):
-        return Path(os.environ[name]).resolve()
+        value = os.environ[name]
+        if name == "VAEG":
+            value = shutil.which(value) or value
+        path = Path(value).expanduser().resolve()
+        if name in ("VAEG", "BIOS") and not valid(path):
+            kind = "実行可能なファイル" if name == "VAEG" else "ディレクトリ"
+            raise ValueError(f"{name} に有効な{kind}を指定してください {path}")
+        return path
     build = "windows" if name == "SDL3_WIN_DIR" else "linux"
-    cache = ROOT / "build" / build / "CMakeCache.txt"
-    if name == "SDL3_WIN_DIR":
-        name = "SDL3_DIR"
-    if cache.is_file():
+    roots = [ROOT]
+    if out is not None and name in ("VAEG", "BIOS"):
+        roots.insert(0, out / "project")
+    key = "SDL3_DIR" if name == "SDL3_WIN_DIR" else name
+    for root in roots:
+        cache = root / "build" / build / "CMakeCache.txt"
+        if not cache.is_file():
+            continue
         for line in cache.read_text().splitlines():
-            if line.startswith(name + ":") and "=" in line:
-                value = line.split("=", 1)[1]
-                if value and Path(value).is_dir():
-                    return Path(value).resolve()
+            if line.startswith(key + ":") and "=" in line:
+                value = Path(line.split("=", 1)[1])
+                if value.is_absolute() and valid(value):
+                    return value.resolve()
+    if name == "VAEG" and (binary := shutil.which("vaeg")):
+        return Path(binary).resolve()
     return None
 
 
@@ -289,7 +307,7 @@ def main():
         if args.inspect:
             return
         for key in ("WATCOM", "SDL3_DIR", "SDL3_WIN_DIR", "VAEG", "BIOS", "MAME_SRC"):
-            value = setting(key)
+            value = setting(key, out)
             if value:
                 inputs[key] = str(value)
         driver = runpy.run_path(str(ROOT / "tools/automate.py"))

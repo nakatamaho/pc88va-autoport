@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
     env = dict(os.environ, PATH=f"{test}:/usr/bin:/bin", TEST=str(test),
                GIT_CONFIG_GLOBAL=str(test / "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                GIT_ALLOW_PROTOCOL="file", MAME=str(test / "mame"))
-    for key in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+    for key in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "BIOS", "VAEG"):
         env.pop(key, None)
     def git(*args):
         return subprocess.check_output(["/usr/bin/git", *args], cwd=test, env=env, text=True).strip()
@@ -70,6 +70,10 @@ fi
 ''')
     program(test / "codex", r'''
 test "$1" = exec
+if [[ -n "${EXPECT_PRIVATE:-}" ]]; then
+    test -f "$TEST/private"
+    /usr/bin/git --git-dir="$TEST/origin.git" show main:PROGRESS.md | grep 未完成 >/dev/null
+fi
 prompt=$(cat)
 grep -F "公用語は日本語" <<<"$prompt" >/dev/null
 while [[ $# -gt 0 ]]; do
@@ -166,21 +170,46 @@ printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/d
     launch("--prepare")
     base = dest / "build/ports/example"
     project = base / "project"
+    cache = project / "build/linux/CMakeCache.txt"
+    cache.parent.mkdir()
+    cache.write_text(f"VAEG:FILEPATH={test}/mame\nBIOS:PATH={test}\n")
+    launch("--prepare")
+    saved = json.loads((project / "build/input.json").read_text())
+    assert saved["VAEG"] == str(test / "mame") and saved["BIOS"] == str(test)
+    launch("--prepare", VAEG=str(test), fail="実行可能なファイル")
+    launch("--prepare", BIOS=str(test / "mame"), fail="ディレクトリ")
+    launch("--prepare", VAEG=str(test / "codex"), BIOS=str(project))
+    saved = json.loads((project / "build/input.json").read_text())
+    assert saved["VAEG"] == str(test / "codex") and saved["BIOS"] == str(project)
     assert "公用語は日本語" in (project / "AGENTS.md").read_text()
     assert "面選択・無敵モードとスクリーンバジェット" in (project / "AGENTS.md").read_text()
     guide = (project / "AGENTS.md").read_text()
     assert "最重要リファレンス" in guide
     assert "Linux・MinGW 共通の SDL3/C 版の可読性" in guide
     assert "各条件の先頭から 10,000 フレーム" in guide and "音声 PCM" in guide
-    assert "複数 CPU の割り込みと共有メモリの平滑化" in guide
+    assert "複数 CPU の統合に伴う変更の分類" in guide
     assert "共有値の可視時刻を境界の前後で試験" in guide
     assert "rotate=90" in (project / "AGENTS.md").read_text()
-    launch("--no-push", "--passes", "2")
     assert not (test / "gh.log").exists()
+    def progress():
+        return git("--git-dir=origin.git", "show", "main:PROGRESS.md")
+    launch("--passes", "1", EXPECT_PRIVATE="yes", fail="sources.txt")
+    assert "ソース検査未合格" in progress(), progress()
+    launch("--passes", "1", EXPECT_PRIVATE="yes")
+    assert progress().startswith("# 完成")
+    assert "実装後・検証前" in git("--git-dir=origin.git", "log", "--format=%s")
+    first = git("--git-dir=origin.git", "rev-parse", "main")
     cmake = project / "CMakeLists.txt"
     original = cmake.read_text()
+    cmake.write_text(original.replace("COMMAND game)", 'COMMAND game --vaeg VAEG-NOTFOUND --bios "")'))
+    launch("--verify-only", "--no-push", fail="設定不足 BIOS, VAEG")
     cmake.write_text(original.replace(" boot_va2)", ")"))
     launch("--verify-only", "--no-push", fail="必須試験が未合格")
+    assert git("--git-dir=origin.git", "rev-parse", "main") == first
+    cmake.write_text(original.replace("enable_testing()", "enable_testing()\nadd_test(NAME extra COMMAND ${CMAKE_COMMAND} -E false)"))
+    launch("--verify-only", fail="失敗 ctest")
+    assert "ビルド・試験未合格" in progress() and "全 6 件" in progress()
+    assert git("--git-dir=origin.git", "show", "main:CMakeLists.txt") == cmake.read_text().strip()
     cmake.write_text(original)
     writer = project / "tools/disk.py"
     program_text = writer.read_text()
@@ -189,21 +218,26 @@ printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/d
     writer.write_text(program_text)
     launch("--verify-only", REVIEW="REJECT", fail="レビュー未承認")
     launch("--verify-only", DECISION="REJECT", fail="最終判断未承認")
-    assert not (test / "private").exists()
+    assert "最終判断未合格" in progress()
+    assert "全試験合格・査読待ち" in git("--git-dir=origin.git", "log", "--format=%s")
+    assert "査読未合格" in git("--git-dir=origin.git", "log", "--format=%s")
+    assert "comparison　合格" in progress()
     manifest = project / "sources.txt"
     files = manifest.read_text()
     manifest.write_text(files + "rom.zip\n")
     launch("--verify-only", fail="送信対象外")
+    assert "rom.zip" not in git("--git-dir=origin.git", "show", "main:sources.txt")
+    assert "ソース検査未合格" in progress()
     manifest.write_text(files)
     launch("--verify-only", VISIBILITY="public", fail="非公開設定")
     launch("--verify-only")
     head = git("--git-dir=origin.git", "rev-parse", "main")
-    assert "単一 CPU 向け" in git("--git-dir=origin.git", "log", "-1", "--format=%s")
+    assert progress().startswith("# 完成")
     assert head in (base / "published.txt").read_text()
-    assert set(git("--git-dir=origin.git", "ls-tree", "-r", "--name-only", "main").splitlines()) == set(files.splitlines()) | {"sources.txt"}
+    assert set(git("--git-dir=origin.git", "ls-tree", "-r", "--name-only", "main").splitlines()) == set(files.splitlines()) | {"sources.txt", "PROGRESS.md"}
     (project / "README.md").write_text("changed\n")
     launch("--verify-only")
-    assert git("--git-dir=origin.git", "rev-list", "--count", "main") == "2"
+    assert git("--git-dir=origin.git", "show", "main:README.md") == "changed"
     (base / "published.txt").write_text("other repository")
     launch("--verify-only", fail="前回の送信記録")
-    print("合格　日本語設定、準備、セッション再開、再試行、送信抑止、試験不足、ディスク異常、査読、最終判断、除外、非公開設定、初回送信、更新、履歴不一致")
+    print("合格　実装前の非公開作成、途中保存、失敗報告、完成判定、日本語設定、準備、セッション再開、再試行、送信抑止、試験不足、ディスク異常、査読、最終判断、除外、非公開設定、初回送信、更新、履歴不一致")

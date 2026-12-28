@@ -54,6 +54,8 @@ VA 固有の最適化を基準版に持ち込まず、共通処理の変更後�
   MEDIA[i] のパスを順に並べる。例は mame nes -cart game.nes。引数配列を使う。
   短時間起動だけでゲームの動作や画面・音声の一致を判定しない。
   MAME、SDL3_DIR、WATCOM、VAEG、BIOS は利用可能なら外から指定される。個人の絶対パスを残さない。
+  VAEG は実行ファイル、BIOS は ROM ディレクトリとして確認する。起動試験に必要な設定が
+  見つからないときは不足項目と指定方法を示し、空文字や NOTFOUND を実行引数に渡さない。
   Linux Release の既定ターゲットはビルド直下に game、MinGW x64 は game.exe を出力する。
   SDL3 を静的リンクし、Windows の DLL 依存を確認する。通常プレイに MAME は不要とする。
 - Linux の disk ターゲットはビルド直下の disks/ に 2HD D88 を作る。
@@ -65,6 +67,7 @@ VA 固有の最適化を基準版に持ち込まず、共通処理の変更後�
   boot_va と boot_va2 は上記ディスクを用いた各機種の起動と操作の試験。スキップ不可。
   テスト結果の根拠と比較の集計を残す。実行に必要なデータは CMake で用意する。
 - 送信候補は UTF-8 の手書きテキストだけ。各相対パスを 1 行ずつ sources.txt に記す。
+  未完成でも各試行の実装後に親プロセスが保存するため、作成したファイルをその都度一覧に加える。
   AGENTS.md、README.md、CMakeLists.txt、docs/port.md、src/ 以下の C 本体を含める。
   sources.txt 自身は自動で加わる。任意の .gitignore と LICENSE、src/、tests/、tools/、
   docs/、cmake/ 内の .c .h .cpp .hpp .asm .inc .py .sh .lua .md .txt .cmake が使える。
