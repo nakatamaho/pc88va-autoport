@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
     test = Path(tmp)
     dest = test / "kit"
     dest.mkdir()
-    for name in ("AGENTS.md", "pc88vaport.sh", "tools/port.py", "tools/automate.py", "tools/port-task.md"):
+    for name in ("AGENTS.md", "pc88vaport.sh", "tools/port.py", "tools/automate.py", "tools/frame_budget.py", "tools/port-task.md"):
         (dest / name).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / name, dest / name)
     with zipfile.ZipFile(test / "example.zip", "w") as z:
@@ -172,6 +172,7 @@ printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/d
     config = json.loads((nes / "build/input.json").read_text())
     assert config["MAME_SYSTEM"] == "nes" and config["media"][0]["slot"] == "cart"
     assert "mapper 0" in (nes / "AGENTS.md").read_text()
+    assert (nes / "tools/frame_budget.py").read_bytes() == (dest / "tools/frame_budget.py").read_bytes()
     assert Path(config["ROM"]).read_bytes() == sample.read_bytes()
     sample.write_bytes(header + bytes(16384 + 8192) + b"x")
     launch("--prepare", cwd=nes, fail="異なる媒体")
@@ -219,7 +220,10 @@ printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/d
     assert not (test / "gh.log").exists()
     def progress():
         return git("--git-dir=origin.git", "show", "main:PROGRESS.md")
+    budget = project / "tools/frame_budget.py"
+    budget.write_text("# 作品独自の計測器\n")
     launch("--passes", "1", EXPECT_PRIVATE="yes", fail="sources.txt")
+    assert budget.read_text() == "# 作品独自の計測器\n"
     assert "ソース検査未合格" in progress(), progress()
     assert (base / "implementation.id").is_file()
     assert not (test / "implementation.id").exists()

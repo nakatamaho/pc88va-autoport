@@ -308,6 +308,13 @@ def automate(out, project, inputs, args):
     shutil.copy(out / "machine.xml", local)
     if inputs["INPUT_KIND"] == "mame_media":
         shutil.copy(out / "reference.json", local)
+    # 既存の作品固有版を上書きしない。リンク経由の外部への書込みも避ける。
+    budget = project / "tools/frame_budget.py"
+    require(budget.resolve() == budget and not budget.is_symlink(), "計測器のリンクは使用できません")
+    budget.parent.mkdir(exist_ok=True)
+    if not budget.exists():
+        with budget.open("xb") as stream:
+            stream.write((TOOLS / budget.name).read_bytes())
     guide = (out / "AGENTS.md").read_text().split("## 4. GitHub")[0]
     guide = guide.replace("要調査（private）", f"pc88va-{name} / private / main")
     guide = guide.split("### 新しい ROM")[0] + "## 1. 読みやすい C" + guide.split("## 1. 読みやすい C", 1)[1]

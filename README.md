@@ -155,6 +155,18 @@ mame pc88va -listmedia
 pc88vaport.sh disk1.d88 --machine pc88va --slot flop1 --media disk2.d88 --slot flop2 --inspect
 ```
 
+## フレームバジェットの版間比較
+
+作品ディレクトリで実行する。ランチャーは初回に共通集計器 `tools/frame_budget.py` を配置し、同名の既存ファイルは保持する。各作品の採取器 `tools/budget_capture.py` は作品の起動方法、面選択、入力、時間計測に合わせて実装する。引数と採取結果の仕様は `python3 -I tools/frame_budget.py --help` で確認できる。
+
+```sh
+python3 -I tools/frame_budget.py --versions r3 r4 --stage 2 --invincible
+```
+
+版名は基準、対象の順。採取器が各版を識別し、同じ入力・初期状態で指定面から測る。既定は VA と VA2 の各 4,000 更新、1,000 更新ごとの集計、上位 5 件。変更には `--models va`、`--frames`、`--interval`、`--top` を使う。高さは既定の 224 行から `--height 240` などに変更できる。独自の採取器は `--adapter` で指定する。
+
+保存先は実行時に表示する `build/frame-budget/run-*/`。再集計するときは同じ版名・面・機種・設定に `--records 保存先` を追加する。各版・機種の `capture.json`、再現コマンド、差分を含む `report.json` を確認できる。待ちを除いたクロック数と待ち込みの更新・公開 FPS を分け、状態が初めて異なる直前までを比較する。終了値 0 は指定数の比較完了、1 は採取失敗や条件不一致、2 は共通区間不足または引数エラー。測定完了は性能目標の達成や MAME との一致を意味しない。
+
 ## どこに何ができるか
 
 作品ディレクトリの直下に元の ROM、`AGENTS.md`、`sources.txt`、`src/`、`docs/` などが並ぶ。
