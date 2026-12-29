@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
     test = Path(tmp)
     dest = test / "kit"
     dest.mkdir()
-    for name in ("AGENTS.md", "pc88vaport.sh", "tools/port.py", "tools/automate.py", "tools/frame_budget.py", "tools/port-task.md"):
+    for name in ("AGENTS.md", "pc88vaport.sh", "tools/port.py", "tools/automate.py", "tools/frame_budget.py", "tools/frame_compare.py", "tools/scroll_compare.py", "tools/COMPARE.md", "tools/port-task.md"):
         (dest / name).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / name, dest / name)
     with zipfile.ZipFile(test / "example.zip", "w") as z:
@@ -172,7 +172,8 @@ printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/d
     config = json.loads((nes / "build/input.json").read_text())
     assert config["MAME_SYSTEM"] == "nes" and config["media"][0]["slot"] == "cart"
     assert "mapper 0" in (nes / "AGENTS.md").read_text()
-    assert (nes / "tools/frame_budget.py").read_bytes() == (dest / "tools/frame_budget.py").read_bytes()
+    for filename in ("frame_budget.py", "frame_compare.py", "scroll_compare.py", "COMPARE.md"):
+        assert (nes / "tools" / filename).read_bytes() == (dest / "tools" / filename).read_bytes()
     assert Path(config["ROM"]).read_bytes() == sample.read_bytes()
     sample.write_bytes(header + bytes(16384 + 8192) + b"x")
     launch("--prepare", cwd=nes, fail="異なる媒体")

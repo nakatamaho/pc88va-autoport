@@ -157,6 +157,8 @@ pc88vaport.sh disk1.d88 --machine pc88va --slot flop1 --media disk2.d88 --slot f
 
 ## フレームバジェットの版間比較
 
+作品に配置する `tools/frame_compare.py` と `tools/scroll_compare.py` で保存済みの画面・状態・スクロールを照合する。採取形式と実行例は `tools/COMPARE.md` に従う。比較器を両方とも sources.txt に含める。
+
 作品ディレクトリで実行する。ランチャーは初回に共通集計器 `tools/frame_budget.py` を配置し、同名の既存ファイルは保持する。各作品の採取器 `tools/budget_capture.py` は作品の起動方法、面選択、入力、時間計測に合わせて実装する。引数と採取結果の仕様は `python3 -I tools/frame_budget.py --help` で確認できる。
 
 ```sh
