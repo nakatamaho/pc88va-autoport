@@ -64,24 +64,28 @@ README、設計書、試験結果、コードの説明コメント、コミッ�
 
 ### 新しい ROM を受け取ったとき
 
-このリポジトリに `pc88vaport.sh` がある場合は、まず
-NES は `bash pc88vaport.sh game.nes --prepare` で MAME の `nes -cart` を使う。
+作品ごとにユーザーがディレクトリを用意し、入力を置き、そこから外部の `pc88vaport.sh` を呼び出す。
+NES は `pc88vaport.sh game.nes --prepare` で MAME の `nes -cart` を使う。
 他の媒体では `mame 機種名 -listmedia` を確認し、`--machine 機種名 --slot スロット名` を指定する。
 媒体の作品 ID は `機種名-識別子` とし、識別子は `--id` で指定できる。
 画面・音声・RAM の照合、D88 作成、送信条件は ZIP と共通とする。
 
-セット ZIP は `bash pc88vaport.sh romset.zip --inspect` で検査する。ZIP のベース名は候補としてのみ使う。
+セット ZIP は `pc88vaport.sh romset.zip --inspect` で検査する。ZIP のベース名は候補としてのみ使う。
 必要なら `--set セット名` を指定する。検査後に生成される
 `build/ports/<セット名または作品 ID>/AGENTS.md` は新しい作業先の設定案であり、既存の指針を上書きしない。
-一括実行は `bash pc88vaport.sh romset.zip` を使う。**既定では Codex の実装開始前に
+一括実行は `pc88vaport.sh` を使う。引数省略時はカレント直下の ZIP または .nes を調べ、
+複数候補から対象を特定できない場合はファイル名の指定を求める。**既定では Codex の実装開始前に
 GitHub の private リポジトリを用意し、未完成の段階から進捗を commit・push する**。ローカルだけなら
 `--no-push`、設定準備までなら `--prepare` を指定する。実行条件は [自動移植手順](docs/automation.md) に従う。
 
 ### 一括実行と作業の再開
 
-- `build/ports/<セット名または作品 ID>/project/` を作品ごとの独立した作業先とし、機種情報と
+- カレントディレクトリをそのまま作品の作業先とする。例えば `pc88va-dkongjrj/` に
+  `dkongjrj.zip` を置き、その中で `pc88vaport.sh` を実行する。作品用の子ディレクトリは作らない。
+  再開用 ID、送信記録、試行ごとの検証結果は作品内の `build/ports/<セット名または作品 ID>/` に残す。
+  既存の別作品やキットを上書きしない。機種情報とキットの
   `tools/port-task.md` から専用の AGENTS.md を生成する。Codex は同じコマンドを再帰実行しない。
-  実装と試験結果は作業先に残す。手書きのソースを build/ 配下から公開用に取り出すときは
+  実装と試験結果は作業先に残す。手書きのソースを送信用に取り出すときは
   専用作業先内の sources.txt に列挙したファイルだけを使う。
 - 指定された入力のゲームを移植する。既存の別作品のサンプル、画面採取、入力再生、
   CPU エミュレーターの起動だけで完成と判定しない。G0、G1 の直接 256 色二面を基本とする。

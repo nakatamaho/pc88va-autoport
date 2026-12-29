@@ -135,7 +135,7 @@ def verify(src, work, inputs):
     config.write_text(json.dumps(inputs, ensure_ascii=False, indent=2))
     common.append(f"-DPORT_INPUT={config}")
     for key in ("ROM", "ROMSET", "ROMDIR", "INPUT_KIND", "MAME_SYSTEM",
-                "MAME", "WATCOM", "VAEG", "BIOS"):
+                "MAME", "WATCOM", "VAEG", "BIOS", "MSDOS"):
         if inputs.get(key):
             common.append(f"-D{key}={inputs[key]}")
     linux = work / "linux"
@@ -176,7 +176,7 @@ def codex(folder, prompt, report, review=False):
     if review:
         subprocess.run([*cmd, "--ephemeral", "-"], cwd=folder, text=True, input=prompt, check=True)
     else:
-        session = folder.parent / "implementation.id"
+        session = report.parent.parent / "implementation.id"
         cmd.append("--json")
         previous = None
         if session.exists():
@@ -293,7 +293,7 @@ def publish(repo, out, dest, stage, work=None, src=None, files=None, complete=Fa
     print(f"private {url} main {head} {title}", flush=True)
 
 
-def automate(out, inputs, args):
+def automate(out, project, inputs, args):
     name = inputs["ROMSET"]
     os.environ["GH_HOST"] = "github.com"
     owner = None
@@ -301,9 +301,7 @@ def automate(out, inputs, args):
         owner = output("gh", "api", "user", "--jq", ".login")
         require(re.fullmatch(r"[a-zA-Z0-9-]+", owner), "GitHub アカウントを確認してください")
     repo = f"{owner}/pc88va-{name}" if owner else None
-    project = out / "project"
     require(project.resolve() == project, "プロジェクトのリンクは使用できません")
-    project.mkdir(exist_ok=True)
     local = project / "build"
     local.mkdir(exist_ok=True)
     (local / "input.json").write_text(json.dumps(inputs, ensure_ascii=False, indent=2))

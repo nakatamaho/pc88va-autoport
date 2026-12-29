@@ -2,7 +2,8 @@
 
 このプロジェクトの公用語は日本語です。[Codex に貼り付ける /goal の例](PROMPTS.md) を用意しています。
 
-Linux / WSL の Bash で、手元の MAME セット ZIP または MAME 対応の媒体を指定する。
+Linux / WSL で作品ごとにディレクトリを用意し、ROM を置いて、その中からキットを呼び出す。
+カレントディレクトリがそのまま作業先になる。キットは別の場所に 1 つあればよい。
 **既定では実装前に GitHub の private リポジトリを用意し、未完成のソースと試験報告も保存する。**
 
 初回は作業開始を、再開時は既存の実装と前回の試験記録を Codex の実行前に main に保存する。
@@ -12,9 +13,24 @@ Linux / WSL の Bash で、手元の MAME セット ZIP または MAME 対応の
 生ログ、ROM、生成物は送信しない。送信を避ける場合は最初から `--no-push` を付ける。
 Codex の利用枠を消費する。ゲームの規模や解析状況によっては複数回の作業や人手での修正が必要になる。
 
+## 使い方
+
+```bash
+# キットの設置先に合わせて変更する
+export PATH="$HOME/work/pc88va-autoport:$PATH"
+mkdir pc88va-dkongjrj
+cd pc88va-dkongjrj
+cp /path/to/dkongjrj.zip .
+pc88vaport.sh
+```
+
+PATH を設定しない場合は `~/work/pc88va-autoport/pc88vaport.sh` のように直接呼び出す。
+再開するときも同じ作品ディレクトリで同じコマンドを実行する。
+検査だけなら `pc88vaport.sh --inspect`、設定準備までなら `pc88vaport.sh --prepare` を使う。
+
 ## Codex CLI の 3 つの役割
 
-`bash pc88vaport.sh romset.zip` で、各段階を別々の
+`pc88vaport.sh` で、各段階を別々の
 `codex exec --model gpt-6.3-astra --effort medium` として順番に実行する。
 このモデルを利用できるアカウントと、上記のオプションをサポートする CLI が必要。
 
@@ -35,11 +51,11 @@ Codex の利用枠を消費する。ゲームの規模や解析状況によっ�
 
 ```bash
 # まずは送信せず、最大 10 回まで試す
-bash pc88vaport.sh romset.zip --persistent --passes 10 --no-push
+pc88vaport.sh --persistent --passes 10 --no-push
 # 上限なしで実装を続け、途中経過も作品の private リポジトリへ送信する
-bash pc88vaport.sh romset.zip --persistent
+pc88vaport.sh --persistent
 # 保存した会話が利用できない場合は作業ファイルを残して会話を作り直す
-bash pc88vaport.sh romset.zip --new-session --no-push
+pc88vaport.sh --new-session --no-push
 ```
 
 通常は最大 3 試行。`--persistent` 単独では試験や査読が不合格でも再試行し続け、
@@ -79,18 +95,18 @@ export MAME_SRC=/path/to/mame
 ```
 
 VA 起動試験の `VAEG` は実行ファイル、`BIOS` は ROM ディレクトリを指定する。
-環境変数が未指定の場合は、作品別の `project/build/linux/CMakeCache.txt`、
+環境変数が未指定の場合は、作品内の `build/linux/CMakeCache.txt`、
 キットの `build/linux/CMakeCache.txt` の順に有効な設定を探す。
 `VAEG` は続いて PATH 上の `vaeg` も探す。起動試験の引数に `VAEG-NOTFOUND` や
 空の `--bios` が残っている場合は、長時間の比較を始める前に設定不足を報告する。
 
-## 実行
+## 入力の選択
 
-```bash
-bash pc88vaport.sh romset.zip
-```
-
-`romset.zip` は手元の ZIP に置き換える。スペースを含むパスは引用符で囲む。
+引数を省略すると、カレント直下の ZIP または .nes を検出する。候補が複数ある場合は
+`--set` またはディレクトリ名 `pc88va-<セット名>` に一致する ZIP を優先する。
+特定できない場合は `pc88vaport.sh romset.zip` のようにファイルを指定する。
+`pc88va-` で始まる作業先の名前は対象のセット名または作品 ID に合わせる。
+スペースを含むパスは引用符で囲む。
 ファイル名とセット名が異なる場合は `--set` に確認済みの MAME セット名を指定する。
 ZIP の中身を実行コマンドとして扱わない。
 
@@ -103,9 +119,9 @@ ZIP の中身を実行コマンドとして扱わない。
 | `--verify-only` | 既存のコードを保存して再ビルド・試験し、査読・最終判断を行う。未完成でも push。`--no-push` と併用可 |
 
 ```bash
-bash pc88vaport.sh romset.zip --prepare
-bash pc88vaport.sh romset.zip --no-push --passes 2
-bash pc88vaport.sh romset.zip --verify-only
+pc88vaport.sh --prepare
+pc88vaport.sh --no-push --passes 2
+pc88vaport.sh --verify-only
 ```
 
 ## NES とその他の MAME 対応機種
@@ -113,11 +129,11 @@ bash pc88vaport.sh romset.zip --verify-only
 移植元の実行と照合は MAME に統一する。NES は展開済みの単体ファイルを指定する。
 
 ```bash
-bash pc88vaport.sh game.nes --inspect
-bash pc88vaport.sh game.nes --id demo --prepare
-bash pc88vaport.sh game.nes --id demo --no-push
+pc88vaport.sh game.nes --id demo --inspect
+pc88vaport.sh game.nes --id demo --prepare
+pc88vaport.sh game.nes --id demo --no-push
 # 途中から private に保存する場合
-bash pc88vaport.sh game.nes --id demo
+pc88vaport.sh game.nes --id demo
 ```
 
 `.nes` は自動で `--machine nes --slot cart` を選ぶ。地域や機種が違う場合は明示する。
@@ -125,7 +141,7 @@ iNES / NES 2.0 のヘッダーと必要容量を調べ、マッパー、SHA-256�
 `reference.json` に記録する。MAME で作業用コピーを 1 秒起動する。
 この検査ではプレイの可否やマッパーの完全な対応までは判定できない。
 
-上の `--id demo` の作業先は `build/ports/nes-demo/project/`、送信先は `pc88va-nes-demo`。
+上の `--id demo` の例では `pc88va-nes-demo/` に移動して実行する。送信先は `pc88va-nes-demo`。
 省略時は拡張子を除いた小文字のファイル名を使い、使えない文字や長さの場合は SHA-256 の先頭 16 桁を使う。
 再開時は同じ ID を指定する。別の媒体に替える場合は別の ID を使う。
 
@@ -134,17 +150,22 @@ iNES / NES 2.0 のヘッダーと必要容量を調べ、マッパー、SHA-256�
 
 ```bash
 mame pc88va -listmedia
-bash pc88vaport.sh disk1.d88 --machine pc88va --slot flop1 --media disk2.d88 --slot flop2 --inspect
+pc88vaport.sh disk1.d88 --machine pc88va --slot flop1 --media disk2.d88 --slot flop2 --inspect
 ```
 
 ## どこに何ができるか
 
-以下はキット内の `build/ports/<セット名または作品 ID>/` からの相対パス。
-**ここに作業中のソースがあるので、まとめて削除しない。** バックアップは ROM を含めずに行う。
+作品ディレクトリの直下に元の ROM、`AGENTS.md`、`sources.txt`、`src/`、`docs/` などが並ぶ。
+元の ROM は送信しない。進捗は `docs/port.md` に残す。実行時には専用の `AGENTS.md`、
+`build/input.json`、`build/machine.xml` を再生成する。キットのルートでは実装を行わない。
+起動用ディスクを使う作品では、環境変数 `MSDOS` または作品の Linux 用 CMake キャッシュで
+起動媒体のファイルを指定できる。
+
+以下の管理ファイルは起動元の `build/ports/<セット名または作品 ID>/` に残す。
+**再開や送信の照合に必要なため、まとめて削除しない。**
 
 - `machine.xml`、`verify.log`、`AGENTS.md` は検査結果と設定案。
-- `project/` は継続する実装。専用の `AGENTS.md` と `build/input.json`、`build/machine.xml` は再生成される。
-  指示の変更はキット側の `tools/port-task.md` に記す。進捗は `project/docs/port.md`。
+- `implementation.id` は実装セッションの再開用 ID。
 - `run-*/source/` は `sources.txt` の送信候補だけをコピーしたもの。
   `run-*/linux/game`、`run-*/windows/game.exe`、`run-*/linux/disks/boot.d88` が所定の成果物。
   複数枚のときは続いて `data-001.d88` 以降を使う。配布対象は手書きソースと文書だけ。

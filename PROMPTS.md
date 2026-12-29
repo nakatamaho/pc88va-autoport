@@ -1,5 +1,6 @@
 # PC-88VA 移植用の /goal 例
 
+作品ごとにディレクトリを作り、ROM を置いてその中で Codex を開く。キットは PATH に追加しておく。
 目的に合うコード枠を **1 つずつ Codex の入力欄に貼り付ける**。
 `romset.zip` は手元の ZIP のパスに置き換える。セット名と保存名が違う場合は
 `--set セット名` を追加する。前提ツールは [自動移植手順](docs/automation.md) を参照。
@@ -7,21 +8,21 @@
 ## NES カートリッジを MAME で確認して移植する
 
 ```text
-/goal AGENTS.md に従い bash pc88vaport.sh "game.nes" --id demo --no-push を実行してください。MAME の nes -cart で対象の版、マッパー、入力と初期状態を確認し、読みやすい単一 CPU 向け C と Linux・MinGW 共通 SDL3 版を作ってください。各条件 10,000 フレームの画面・音声・RAM の照合を優先し、VA・VA2 の 256 色二面表示と起動 D88 の検証まで進め、未確認事項も日本語で報告してください。
+/goal キットの AGENTS.md に従い pc88vaport.sh "game.nes" --id demo --no-push を実行してください。MAME の nes -cart で対象の版、マッパー、入力と初期状態を確認し、読みやすい単一 CPU 向け C と Linux・MinGW 共通 SDL3 版を作ってください。各条件 10,000 フレームの画面・音声・RAM の照合を優先し、VA・VA2 の 256 色二面表示と起動 D88 の検証まで進め、未確認事項も日本語で報告してください。
 ```
 
-## キットのルートで使う
+## 作品ディレクトリからキットを呼び出す
 
 ### 初回の調査と準備だけ
 
 ```text
-/goal AGENTS.md を読み、bash pc88vaport.sh "romset.zip" --prepare を実行してください。作品名と版、親セット・BIOS の要否、CPU と音源、画面の向き、操作系を調べ、生成した作業先と未確認事項を日本語で報告してください。移植の開始と GitHub への送信は行わないでください。
+/goal キットの AGENTS.md を読み、pc88vaport.sh "romset.zip" --prepare を実行してください。作品名と版、親セット・BIOS の要否、CPU と音源、画面の向き、操作系を調べ、生成した作業先と未確認事項を日本語で報告してください。移植の開始と GitHub への送信は行わないでください。
 ```
 
 ### 一括で移植する（ローカルのみ）
 
 ```text
-/goal AGENTS.md に従って bash pc88vaport.sh "romset.zip" --no-push を実行してください。可読性の高い単一 CPU 向け C と Linux・MinGW 共通の SDL3 基準版を最優先にし、MAME との各条件 10,000 フレームの照合、VA・VA2 の 256 色二面表示、起動 D88 の検証まで進めてください。未完の場合は最初の未解決点と再開方法を、完了時は成果物のパスと検証根拠を日本語で報告してください。
+/goal キットの AGENTS.md に従って pc88vaport.sh "romset.zip" --no-push を実行してください。可読性の高い単一 CPU 向け C と Linux・MinGW 共通の SDL3 基準版を最優先にし、MAME との各条件 10,000 フレームの照合、VA・VA2 の 256 色二面表示、起動 D88 の検証まで進めてください。未完の場合は最初の未解決点と再開方法を、完了時は成果物のパスと検証根拠を日本語で報告してください。
 ```
 
 ### 一括で移植し、途中経過も private リポジトリに保存する
@@ -29,31 +30,31 @@
 この例は GitHub への送信を許可する。実行前に `gh api user --jq .login` で所有者を確認する。
 
 ```text
-/goal AGENTS.md と docs/automation.md を読み、bash pc88vaport.sh "romset.zip" を実行してください。ランチャーで実装前に認証中の個人アカウントの pc88va-<確認済みセット名> を private で用意し、再開時の既存ソース、各試行の実装と試験報告を未完成でも commit・push してください。Linux・MinGW の SDL3/C 基準版、MAME 照合、VA・VA2 の起動と操作、D88 読み戻しの全試験と独立査読・最終判断に合格した場合だけ完成としてください。ROM・生成物は送らず、送信先と main のコミット ID を照合して日本語で報告してください。失敗時は検査を省略せず作業を残してください。
+/goal キットの AGENTS.md と docs/automation.md を読み、pc88vaport.sh "romset.zip" を実行してください。ランチャーで実装前に認証中の個人アカウントの pc88va-<確認済みセット名> を private で用意し、再開時の既存ソース、各試行の実装と試験報告を未完成でも commit・push してください。Linux・MinGW の SDL3/C 基準版、MAME 照合、VA・VA2 の起動と操作、D88 読み戻しの全試験と独立査読・最終判断に合格した場合だけ完成としてください。ROM・生成物は送らず、送信先と main のコミット ID を照合して日本語で報告してください。失敗時は検査を省略せず作業を残してください。
 ```
 
 ### 前回の失敗から再開する
 
 ```text
-/goal 前回と同じ "romset.zip" を対象に、build/ports/ 内の該当セットの next.txt、直近の run-*/commands.log と review.md、decision.md、project/docs/port.md を存在する範囲で確認してください。作品別の実装セッションと作業先を維持し、bash pc88vaport.sh "romset.zip" --no-push --persistent --passes 5 で再開し、解消した問題と残る問題を日本語で報告してください。
+/goal 前回と同じ "romset.zip" を対象に、起動元の docs/port.md と build/ports/<セット名>/ 内の next.txt、直近の run-*/commands.log と review.md、decision.md を存在する範囲で確認してください。作品別の実装セッションと作業先を維持し、pc88vaport.sh "romset.zip" --no-push --persistent --passes 5 で再開し、解消した問題と残る問題を日本語で報告してください。
 ```
 
 ## 作品別の作業先で使う
 
-`build/ports/<セット名または作品 ID>/project/` で Codex を開き、以下から選ぶ。
+`pc88va-<セット名または作品 ID>/` で Codex を開き、以下から選ぶ。
 この作業先ではランチャーの再起動や GitHub 操作を行わない。
 既存の手書きプロジェクトでは、そのルートで対象の `AGENTS.md` に従う。
 
 ### SDL3/C 基準版を読みやすくする
 
 ```text
-/goal AGENTS.md を読み、Linux・MinGW 共通の SDL3/C 版を VA 移植の最重要リファレンスとして整備してください。複数 CPU の仕事を 1 本の更新経路にまとめ、入力、状態更新、当たり判定、描画、音源の順が関数名から追えるようにしてください。整数幅、乱数、割り込み時刻を維持し、OS 依存部を分離してください。変更前後を同一入力で照合し、元処理と関数の対応表、実測値、未解決差を docs/port.md に日本語で残してください。
+/goal キットの AGENTS.md を読み、Linux・MinGW 共通の SDL3/C 版を VA 移植の最重要リファレンスとして整備してください。複数 CPU の仕事を 1 本の更新経路にまとめ、入力、状態更新、当たり判定、描画、音源の順が関数名から追えるようにしてください。整数幅、乱数、割り込み時刻を維持し、OS 依存部を分離してください。変更前後を同一入力で照合し、元処理と関数の対応表、実測値、未解決差を docs/port.md に日本語で残してください。
 ```
 
 ### 複数 CPU の割り込みと共有メモリを平滑化する
 
 ```text
-/goal AGENTS.md に従い、各 CPU・MCU の割り込みと共有メモリの依存関係を docs/port.md に表で整理してください。受信側から見える値と時刻を保ち、待機や CPU 間通信を意味のある C 関数と状態にまとめてください。割り込みの発生・受付・解除、連続書き込み、フレームをまたぐ応答を gameplay で試験し、MAME と途中の値と順序を照合してください。Linux・MinGW 両版で各条件 10,000 フレームを再照合し、処理時間の変化と未解決差を日本語で報告してください。
+/goal キットの AGENTS.md に従い、各 CPU・MCU の割り込みと共有メモリの依存関係を docs/port.md に表で整理してください。受信側から見える値と時刻を保ち、待機や CPU 間通信を意味のある C 関数と状態にまとめてください。割り込みの発生・受付・解除、連続書き込み、フレームをまたぐ応答を gameplay で試験し、MAME と途中の値と順序を照合してください。Linux・MinGW 両版で各条件 10,000 フレームを再照合し、処理時間の変化と未解決差を日本語で報告してください。
 ```
 
 ### 画面・音声・RAM の最初の差を直す

@@ -17,11 +17,13 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def setting(name, out=None):
+def setting(name, project=None):
     """明示指定を優先し、VA 起動試験には対象作品の設定も利用する。"""
     def valid(path):
         if name == "VAEG":
             return path.is_file() and os.access(path, os.X_OK)
+        if name == "MSDOS":
+            return path.is_file()
         return path.is_dir()
 
     if os.environ.get(name):
@@ -29,14 +31,14 @@ def setting(name, out=None):
         if name == "VAEG":
             value = shutil.which(value) or value
         path = Path(value).expanduser().resolve()
-        if name in ("VAEG", "BIOS") and not valid(path):
-            kind = "実行可能なファイル" if name == "VAEG" else "ディレクトリ"
+        if name in ("VAEG", "BIOS", "MSDOS") and not valid(path):
+            kind = {"VAEG": "実行可能なファイル", "BIOS": "ディレクトリ", "MSDOS": "起動媒体"}[name]
             raise ValueError(f"{name} に有効な{kind}を指定してください {path}")
         return path
     build = "windows" if name == "SDL3_WIN_DIR" else "linux"
-    roots = [ROOT]
-    if out is not None and name in ("VAEG", "BIOS"):
-        roots.insert(0, out / "project")
+    roots = [] if name == "MSDOS" else [ROOT]
+    if project is not None and name in ("VAEG", "BIOS", "MSDOS"):
+        roots.insert(0, project)
     key = "SDL3_DIR" if name == "SDL3_WIN_DIR" else name
     for root in roots:
         cache = root / "build" / build / "CMakeCache.txt"
@@ -235,10 +237,41 @@ def inspect_media(mame, args, paths, name, out):
                 ROM=copies[0], ROMDIR=str(paths[0].parent), MEDIA=copies, media=media)
 
 
+def local_input(project, selected):
+    """親セットが同居するときは、指定セットまたは作品名と一致する ZIP を優先する。"""
+    candidates = sorted(p for p in project.iterdir()
+                        if p.suffix.lower() in (".zip", ".nes") and p.is_file())
+    if not candidates:
+        raise ValueError("カレントに ZIP または .nes を置くか、入力ファイルを指定してください")
+    if len(candidates) == 1:
+        return candidates[0]
+    key = selected or (project.name[7:] if project.name.startswith("pc88va-") else None)
+    if key:
+        matches = [p for p in candidates if p.name.lower() == f"{key.lower()}.zip"]
+        if len(matches) == 1:
+            return matches[0]
+    raise ValueError("入力候補が複数あります。ファイル名を指定してください " +
+                     "、".join(p.name for p in candidates))
+
+
+def check_project(project, name):
+    if project.name.startswith("pc88va-") and project.name != f"pc88va-{name}":
+        raise ValueError(f"作品ディレクトリ名と対象が一致しません {project.name} / {name}")
+    info = project / "build/input.json"
+    if info.exists():
+        if not info.is_file() or json.loads(info.read_text()).get("ROMSET") != name:
+            raise ValueError("前回と作品 ID が異なります。別のディレクトリで実行してください")
+    elif any((project / f).exists() for f in ("AGENTS.md", "CMakeLists.txt", "sources.txt")):
+        raise ValueError("既存のプロジェクトへの上書きを停止しました。作品専用のディレクトリで実行してください")
+    for path in (info, project / "AGENTS.md", project / "build/machine.xml", project / "build/reference.json"):
+        if path.is_symlink():
+            raise ValueError(f"作業ファイルのリンクは使用できません {path}")
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="bash pc88vaport.sh", description=
+    parser = argparse.ArgumentParser(prog="pc88vaport.sh", description=
         "既定は Codex による移植、Linux・Windows・D88 の検証と GitHub private push")
-    parser.add_argument("input", type=Path, help="MAME セット ZIP または MAME 用媒体（.nes など）")
+    parser.add_argument("input", nargs="?", type=Path, help="入力媒体（省略時はカレントの ZIP または .nes）")
     parser.add_argument("--id", help="媒体用の作品 ID。例 demo")
     parser.add_argument("--machine", help="MAME 機種名。.nes は既定で nes")
     parser.add_argument("--slot", action="append", help="MAME 媒体名。.nes は既定で cart")
@@ -264,7 +297,8 @@ def main():
         args.passes = 3
     if args.passes is not None and args.passes < 1:
         parser.error("--passes は 1 以上")
-    rom = args.input.absolute()
+    project = Path.cwd()
+    rom = args.input.absolute() if args.input else local_input(project, args.name)
     if not rom.is_file():
         parser.error(f"入力が見つかりません。 {rom}")
     mame = shutil.which(os.environ.get("MAME", "mame"))
@@ -292,10 +326,16 @@ def main():
         name = args.name or rom.stem.lower()
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}", name):
         parser.error("有効な作品 ID または MAME セット名を指定してください")
-    out = ROOT / "build/ports" / name
+    out = project / "build/ports" / name
+    if out.resolve() != out:
+        parser.error(f"管理ディレクトリのリンクは使用できません {out}")
+    if not args.inspect and project == ROOT:
+        parser.error("キット内では実装できません。作品用ディレクトリに移動して実行してください")
     out.mkdir(parents=True, exist_ok=True)
-    with (out / ".lock").open("a") as lock:
+    with (project / "build/ports/.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not args.inspect:
+            check_project(project, name)
         if args.machine:
             paths = [rom, *(p.absolute() for p in args.media)]
             inputs = inspect_media(mame, args, paths, name, out)
@@ -306,12 +346,12 @@ def main():
             inputs = dict(INPUT_KIND="mame", MAME_SYSTEM=name, ROM=str(rom), ROMSET=name, ROMDIR=str(rom.parent), MAME=mame)
         if args.inspect:
             return
-        for key in ("WATCOM", "SDL3_DIR", "SDL3_WIN_DIR", "VAEG", "BIOS", "MAME_SRC"):
-            value = setting(key, out)
+        for key in ("WATCOM", "SDL3_DIR", "SDL3_WIN_DIR", "VAEG", "BIOS", "MSDOS", "MAME_SRC"):
+            value = setting(key, project)
             if value:
                 inputs[key] = str(value)
         driver = runpy.run_path(str(ROOT / "tools/automate.py"))
-        driver["automate"](out, inputs, args)
+        driver["automate"](out, project, inputs, args)
 
 
 if __name__ == "__main__":

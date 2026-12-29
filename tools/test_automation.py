@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
     env = dict(os.environ, PATH=f"{test}:/usr/bin:/bin", TEST=str(test),
                GIT_CONFIG_GLOBAL=str(test / "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                GIT_ALLOW_PROTOCOL="file", MAME=str(test / "mame"))
-    for key in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "BIOS", "VAEG"):
+    for key in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "BIOS", "VAEG", "MSDOS"):
         env.pop(key, None)
     def git(*args):
         return subprocess.check_output(["/usr/bin/git", *args], cwd=test, env=env, text=True).strip()
@@ -144,37 +144,63 @@ add_custom_target(disk COMMAND python3 -I "${CMAKE_SOURCE_DIR}/tools/disk.py" "$
 END
 printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/disk.py >sources.txt
 ''')
-    def launch(*args, fail=None, image="example.zip", **extra):
-        result = subprocess.run(["bash", dest / "pc88vaport.sh", image, *args],
-                                cwd=test, env=dict(env, **extra), text=True,
+    project = test / "pc88va-example"
+    project.mkdir()
+    (test / "example.zip").rename(project / "example.zip")
+    launcher = test / "pc88vaport.sh"
+    launcher.symlink_to(dest / "pc88vaport.sh")
+    def launch(*args, fail=None, image=None, cwd=project, **extra):
+        inputs = [image] if image else []
+        result = subprocess.run([launcher, *inputs, *args],
+                                cwd=cwd, env=dict(env, **extra), text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if (fail is None and result.returncode) or (fail and (not result.returncode or fail not in result.stdout)):
             raise RuntimeError(result.stdout)
-    sample = test / "sample.nes"
+    nes = test / "pc88va-nes-sample"
+    nes.mkdir()
+    launch("--inspect", cwd=nes, fail="カレントに ZIP")
+    sample = nes / "sample.nes"
     sample.write_bytes(bytes(16))
-    launch("--inspect", image=sample, fail="ヘッダー")
+    launch("--inspect", cwd=nes, fail="ヘッダー")
     header = b"NES\x1a" + bytes([1, 1]) + bytes(10)
     sample.write_bytes(header)
-    launch("--inspect", image=sample, fail="容量")
+    launch("--inspect", cwd=nes, fail="容量")
     sample.write_bytes(header + bytes(16384 + 8192))
-    launch("--inspect", "--slot", "flop1", image=sample, fail="対応していません")
-    launch("--no-push", "--passes", "1", image=sample, fail="sources.txt")
-    launch("--no-push", "--persistent", "--passes", "2", image=sample)
-    nes = dest / "build/ports/nes-sample/project"
+    launch("--inspect", "--slot", "flop1", cwd=nes, fail="対応していません")
+    launch("--no-push", "--passes", "1", cwd=nes, fail="sources.txt")
+    launch("--no-push", "--persistent", "--passes", "2", cwd=nes)
     config = json.loads((nes / "build/input.json").read_text())
     assert config["MAME_SYSTEM"] == "nes" and config["media"][0]["slot"] == "cart"
     assert "mapper 0" in (nes / "AGENTS.md").read_text()
     assert Path(config["ROM"]).read_bytes() == sample.read_bytes()
     sample.write_bytes(header + bytes(16384 + 8192) + b"x")
-    launch("--prepare", image=sample, fail="異なる媒体")
+    launch("--prepare", cwd=nes, fail="異なる媒体")
+    base = project / "build/ports/example"
+    other = test / "other"
+    other.mkdir()
+    shutil.copy(project / "example.zip", other)
+    shutil.copy(project / "example.zip", other / "parent.zip")
+    launch("--inspect", cwd=other, fail="入力候補が複数")
+    launch("--inspect", cwd=other, image="example.zip")
+    launch("--prepare", cwd=dest, image=project / "example.zip", fail="キット内")
+    launch("--inspect")
+    assert not (project / "AGENTS.md").exists()
+    sentinel = other / "AGENTS.md"
+    sentinel.write_text("既存の指針")
+    launch("--prepare", cwd=other, image="example.zip", fail="上書きを停止")
+    assert sentinel.read_text() == "既存の指針"
+    shutil.copy(project / "example.zip", project / "parent.zip")
     launch("--prepare")
-    base = dest / "build/ports/example"
-    project = base / "project"
+    assert not (base / "project").exists()
+    assert not (project / "pc88va-example").exists()
+    assert not (dest / "build").exists()
+    assert json.loads((project / "build/input.json").read_text())["ROM"] == str(project / "example.zip")
     cache = project / "build/linux/CMakeCache.txt"
     cache.parent.mkdir()
-    cache.write_text(f"VAEG:FILEPATH={test}/mame\nBIOS:PATH={test}\n")
+    cache.write_text(f"VAEG:FILEPATH={test}/mame\nBIOS:PATH={test}\nMSDOS:FILEPATH={test}/mame\n")
     launch("--prepare")
     saved = json.loads((project / "build/input.json").read_text())
+    assert saved["MSDOS"] == str(test / "mame")
     assert saved["VAEG"] == str(test / "mame") and saved["BIOS"] == str(test)
     launch("--prepare", VAEG=str(test), fail="実行可能なファイル")
     launch("--prepare", BIOS=str(test / "mame"), fail="ディレクトリ")
@@ -195,7 +221,9 @@ printf '%s\n' AGENTS.md README.md docs/port.md CMakeLists.txt src/main.c tools/d
         return git("--git-dir=origin.git", "show", "main:PROGRESS.md")
     launch("--passes", "1", EXPECT_PRIVATE="yes", fail="sources.txt")
     assert "ソース検査未合格" in progress(), progress()
-    launch("--passes", "1", EXPECT_PRIVATE="yes")
+    assert (base / "implementation.id").is_file()
+    assert not (test / "implementation.id").exists()
+    launch(EXPECT_PRIVATE="yes")
     assert progress().startswith("# 完成")
     assert "実装後・検証前" in git("--git-dir=origin.git", "log", "--format=%s")
     first = git("--git-dir=origin.git", "rev-parse", "main")
